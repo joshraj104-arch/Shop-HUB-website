@@ -37,7 +37,7 @@ const getProductDoc = (id) => {
 
 const CATEGORIES = ["All", "Tech Gadgets", "Accessories", "Gaming", "Home Essentials", "Smart Devices", "Fashion"];
 
-// --- Reusable Product Card Component (White screen error fixed by moving this outside) ---
+// --- Reusable Product Card Component ---
 function ProductCard({ product }) {
   return (
     <div className="group bg-white dark:bg-slate-800 rounded-3xl overflow-hidden shadow-sm hover:shadow-2xl transition-all duration-500 border border-gray-100 dark:border-slate-700 flex flex-col h-full transform hover:-translate-y-1">
@@ -126,6 +126,24 @@ export default function App() {
   const clickCountRef = useRef(0);
   const clickTimeoutRef = useRef(null);
 
+  // --- Navigation Helper Function (Fixed Scrolling Issue) ---
+  const navigateAndScroll = (view, elementId = null) => {
+    setCurrentView(view);
+    setIsMobileMenuOpen(false);
+    
+    // Agar elementId pass kiya gaya hai (jaise 'categories' ya 'trending')
+    if (elementId) {
+      setTimeout(() => {
+        const element = document.getElementById(elementId);
+        if (element) {
+          element.scrollIntoView({ behavior: 'smooth' });
+        }
+      }, 100); // UI load hone ke liye thoda wait karega fir scroll karega
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' }); // Sirf 'Home' par click karne par upar jayega
+    }
+  };
+
   // --- 1. Authentication ---
   useEffect(() => {
     const initAuth = async () => {
@@ -149,10 +167,7 @@ export default function App() {
 
   // --- 2. Data Fetching ---
   useEffect(() => {
-    // Wait for auth on Canvas
-    if (isCanvas && !user) {
-      return;
-    }
+    if (isCanvas && !user) return;
     
     setLoading(true);
     setDbError('');
@@ -206,16 +221,15 @@ export default function App() {
       clearTimeout(clickTimeoutRef.current);
     }
     
+    // 8 baar click set kar diya gaya hai
     if (clickCountRef.current >= 8) {
       setCurrentView('admin');
       clickCountRef.current = 0; 
     } else {
+      // 8 clicks ke liye 2.5 seconds ka time de rahe hain
       clickTimeoutRef.current = setTimeout(() => {
-        if (clickCountRef.current < 3 && currentView !== 'admin') {
-          setCurrentView('home');
-        }
         clickCountRef.current = 0;
-      }, 1000);
+      }, 2500);
     }
   };
 
@@ -241,30 +255,26 @@ export default function App() {
     }
     setIsAutoFilling(true);
     
-    // Amazon link se product title aur image extract karne ka logic
     setTimeout(() => {
       try {
         const urlObj = new URL(formData.affiliateLink);
         const pathParts = urlObj.pathname.split('/');
         let extractedTitle = "Amazon Product";
-        let asin = ""; // Amazon Standard Identification Number
+        let asin = ""; 
         
-        // Title nikalna
         if (pathParts.length > 1 && pathParts[1] !== 'dp' && pathParts[1] !== 'gp') {
            extractedTitle = decodeURIComponent(pathParts[1].replace(/-/g, ' '));
         }
 
-        // URL se ASIN (Product ID) nikalne ki koshish karna
         for (let i = 0; i < pathParts.length; i++) {
           if (pathParts[i] === 'dp' || pathParts[i] === 'product') {
             if (pathParts[i+1]) {
-              asin = pathParts[i+1].split('?')[0]; // Query parameters hata do
+              asin = pathParts[i+1].split('?')[0]; 
               break;
             }
           }
         }
         
-        // Agar ASIN nahi mila, par /gp/product/ASIN format me hai
         if (!asin) {
            const gpIndex = pathParts.indexOf('gp');
            if(gpIndex !== -1 && pathParts[gpIndex + 1] === 'product' && pathParts[gpIndex + 2]){
@@ -272,15 +282,13 @@ export default function App() {
            }
         }
 
-        // Image URL banana (Amazon ke open image server se)
         let generatedImageUrl = "https://placehold.co/600x400?text=Amazon+Product";
         if (asin && asin.length >= 10) {
            generatedImageUrl = `https://images-na.ssl-images-amazon.com/images/P/${asin}.01._SCLZZZZZZZ_.jpg`;
         }
 
-        // Category Auto-Detect Logic (Smart Keyword Detection)
-        let detectedCategory = "Tech Gadgets"; // Default category
-        const lowerTitle = extractedTitle.toLowerCase(); // Moved declaration up
+        let detectedCategory = "Tech Gadgets"; 
+        const lowerTitle = extractedTitle.toLowerCase(); 
         
         if (lowerTitle.match(/game|gaming|playstation|xbox|nintendo|keyboard|mouse/)) {
           detectedCategory = "Gaming";
@@ -356,38 +364,7 @@ export default function App() {
     }
   };
 
-  const seedMockData = async () => {
-    const mockData = [
-      {
-        title: "Pro Noise-Cancelling Headphones",
-        description: "Immersive sound experience with active noise cancellation and 40h battery.",
-        price: 199.99,
-        discountBadge: "20% OFF",
-        rating: 4.8,
-        imageUrl: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&q=80",
-        affiliateLink: "https://amazon.com",
-        category: "Tech Gadgets",
-        createdAt: Date.now()
-      },
-      {
-        title: "Smart Fitness Watch",
-        description: "Track your health, heart rate, and workouts with this sleek smartwatch.",
-        price: 129.50,
-        discountBadge: "HOT DEAL",
-        rating: 4.5,
-        imageUrl: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&q=80",
-        affiliateLink: "https://amazon.com",
-        category: "Smart Devices",
-        createdAt: Date.now() - 1000
-      }
-    ];
-
-    const productsRef = getProductsCollection();
-    for (const item of mockData) {
-      await addDoc(productsRef, item);
-    }
-  };
-
+  // --- Render ---
   return (
     <div className={`min-h-screen font-sans transition-colors duration-300 ${darkMode ? 'dark bg-[#0f172a] text-white' : 'bg-gray-50 text-gray-900'}`}>
       
@@ -399,8 +376,12 @@ export default function App() {
             {/* Logo */}
             <div 
               className="flex items-center cursor-pointer select-none" 
-              onClick={handleLogoClick} 
-              title="Click 3 times for Admin"
+              onClick={(e) => {
+                handleLogoClick(e);
+                // Agar chaho toh logo pe click karne se home par bhi bhej sakte ho, par abhi sirf admin kholne ke liye click count badhayenge
+                if (clickCountRef.current === 1) navigateAndScroll('home');
+              }}
+              title="Shop Hub"
             >
               <div className="bg-gradient-to-r from-blue-600 to-purple-600 p-2 rounded-xl text-white mr-3 shadow-lg shadow-blue-500/30">
                 <ShoppingBag size={24} />
@@ -410,11 +391,11 @@ export default function App() {
               </span>
             </div>
 
-            {/* Desktop Menu */}
+            {/* Desktop Menu - Fixed Buttons */}
             <div className="hidden md:flex items-center space-x-8">
-              <button onClick={() => setCurrentView('home')} className={`font-medium transition-colors hover:text-blue-600 dark:hover:text-blue-400 ${currentView === 'home' ? 'text-blue-600 dark:text-blue-400' : ''}`}>Home</button>
-              <button onClick={() => setCurrentView('home')} className="font-medium transition-colors hover:text-blue-600 dark:hover:text-blue-400">Categories</button>
-              <button onClick={() => setCurrentView('home')} className="font-medium transition-colors hover:text-blue-600 dark:hover:text-blue-400">Deals</button>
+              <button onClick={() => navigateAndScroll('home')} className={`font-medium transition-colors hover:text-blue-600 dark:hover:text-blue-400 ${currentView === 'home' ? 'text-blue-600 dark:text-blue-400' : ''}`}>Home</button>
+              <button onClick={() => navigateAndScroll('home', 'categories')} className="font-medium transition-colors hover:text-blue-600 dark:hover:text-blue-400">Categories</button>
+              <button onClick={() => navigateAndScroll('home', 'trending')} className="font-medium transition-colors hover:text-blue-600 dark:hover:text-blue-400">Deals</button>
             </div>
 
             {/* Search & Actions */}
@@ -447,7 +428,7 @@ export default function App() {
           </div>
         </div>
 
-        {/* Mobile Menu Dropdown */}
+        {/* Mobile Menu Dropdown - Removed Admin Button */}
         {isMobileMenuOpen && (
           <div className="md:hidden bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 p-4 space-y-4">
             <div className="relative">
@@ -460,10 +441,9 @@ export default function App() {
                 className="pl-10 pr-4 py-3 rounded-xl bg-gray-100 dark:bg-slate-800 w-full focus:outline-none"
               />
             </div>
-            <button onClick={() => { setCurrentView('home'); setIsMobileMenuOpen(false); }} className="block w-full text-left font-medium py-2">Home</button>
-            <button onClick={() => { setCurrentView('admin'); setIsMobileMenuOpen(false); }} className="block w-full text-left font-medium py-2 text-blue-600 dark:text-blue-400 flex items-center">
-              Admin Access <Lock size={14} className="ml-2" />
-            </button>
+            <button onClick={() => navigateAndScroll('home')} className="block w-full text-left font-medium py-2">Home</button>
+            <button onClick={() => navigateAndScroll('home', 'categories')} className="block w-full text-left font-medium py-2">Categories</button>
+            <button onClick={() => navigateAndScroll('home', 'trending')} className="block w-full text-left font-medium py-2">Deals</button>
           </div>
         )}
       </nav>
@@ -516,10 +496,10 @@ export default function App() {
                     <p className="text-lg sm:text-xl text-gray-300 mb-10 max-w-xl">
                       Discover hand-picked, premium products across tech, fashion, and home essentials. Your hub for the best Amazon finds.
                     </p>
-                    <a href="#products-section" className="inline-flex items-center justify-center px-8 py-4 text-base font-bold text-white bg-gradient-to-r from-blue-600 to-purple-600 rounded-full hover:scale-105 hover:shadow-[0_0_30px_rgba(79,70,229,0.5)] transition-all duration-300">
+                    <button onClick={() => navigateAndScroll('home', 'products-section')} className="inline-flex items-center justify-center px-8 py-4 text-base font-bold text-white bg-gradient-to-r from-blue-600 to-purple-600 rounded-full hover:scale-105 hover:shadow-[0_0_30px_rgba(79,70,229,0.5)] transition-all duration-300">
                       Explore Products
                       <ChevronRight className="ml-2 w-5 h-5" />
-                    </a>
+                    </button>
                   </div>
                 </div>
               </section>
@@ -527,7 +507,7 @@ export default function App() {
 
             {/* Trending / Featured Slider */}
             {!searchQuery && selectedCategory === 'All' && trendingProducts.length > 0 && (
-              <section id="trending">
+              <section id="trending" className="scroll-mt-24">
                 <div className="flex items-center justify-between mb-8">
                   <h2 className="text-2xl font-bold flex items-center">
                     <Zap className="w-6 h-6 mr-2 text-yellow-500" /> Top Amazon Picks
@@ -544,14 +524,14 @@ export default function App() {
             )}
 
             {/* Categories & Main Grid */}
-            <section id="products-section" className="pt-8 scroll-mt-24">
+            <section id="categories" className="pt-8 scroll-mt-24">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-8 gap-4">
-                <h2 className="text-3xl font-bold">
+                <h2 id="products-section" className="text-3xl font-bold scroll-mt-24">
                   {searchQuery ? `Search Results for "${searchQuery}"` : selectedCategory === 'All' ? 'Explore All Categories' : selectedCategory}
                 </h2>
                 
                 {/* Category Filter */}
-                <div id="categories" className="flex overflow-x-auto gap-2 pb-2 hide-scrollbar">
+                <div className="flex overflow-x-auto gap-2 pb-2 hide-scrollbar">
                   {CATEGORIES.map(cat => (
                     <button
                       key={cat}
@@ -637,11 +617,6 @@ export default function App() {
                     <p className="text-gray-500 dark:text-gray-400 mt-1">Manage your affiliate products.</p>
                   </div>
                   <div className="flex gap-4">
-                     {products.length === 0 && (
-                      <button onClick={seedMockData} className="px-4 py-2 bg-purple-600/20 text-purple-600 dark:text-purple-400 font-medium rounded-lg hover:bg-purple-600/30 transition-colors flex items-center">
-                        <Zap size={18} className="mr-2" /> Load Demo Data
-                      </button>
-                    )}
                     <button onClick={() => {setIsAdminAuthenticated(false); setAdminPassword('');}} className="px-4 py-2 bg-gray-200 dark:bg-slate-800 text-gray-700 dark:text-gray-300 font-medium rounded-lg hover:bg-gray-300 dark:hover:bg-slate-700 transition-colors">
                       Lock Panel
                     </button>
@@ -758,7 +733,7 @@ export default function App() {
                         ))}
                         {products.length === 0 && (
                           <tr>
-                            <td colSpan="4" className="p-8 text-center text-gray-500">No products uploaded yet. Use the form above or click "Load Demo Data".</td>
+                            <td colSpan="4" className="p-8 text-center text-gray-500">No products uploaded yet.</td>
                           </tr>
                         )}
                       </tbody>
@@ -799,9 +774,9 @@ export default function App() {
             <div>
               <h4 className="font-bold mb-4">Quick Links</h4>
               <ul className="space-y-2 text-sm text-gray-500 dark:text-gray-400">
-                <li><button onClick={() => setCurrentView('home')} className="hover:text-blue-500 transition-colors">Home</button></li>
-                <li><button onClick={() => setCurrentView('home')} className="hover:text-blue-500 transition-colors">Trending Deals</button></li>
-                <li><button onClick={() => setCurrentView('home')} className="hover:text-blue-500 transition-colors">Categories</button></li>
+                <li><button onClick={() => navigateAndScroll('home')} className="hover:text-blue-500 transition-colors">Home</button></li>
+                <li><button onClick={() => navigateAndScroll('home', 'trending')} className="hover:text-blue-500 transition-colors">Trending Deals</button></li>
+                <li><button onClick={() => navigateAndScroll('home', 'categories')} className="hover:text-blue-500 transition-colors">Categories</button></li>
               </ul>
             </div>
             
@@ -810,7 +785,8 @@ export default function App() {
               <ul className="space-y-2 text-sm text-gray-500 dark:text-gray-400">
                 <li><a href="#" className="hover:text-blue-500 transition-colors">About Us</a></li>
                 <li><a href="#" className="hover:text-blue-500 transition-colors">Contact</a></li>
-                <li><button onClick={() => setCurrentView('admin')} className="hover:text-blue-500 transition-colors flex items-center mt-2">Admin Access <Lock size={12} className="ml-1"/></button></li>
+                <li><a href="#" className="hover:text-blue-500 transition-colors">Privacy Policy</a></li>
+                {/* Admin button completely removed from here */}
               </ul>
             </div>
           </div>
